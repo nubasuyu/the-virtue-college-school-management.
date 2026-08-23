@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import * as dotenv from 'dotenv';
 
-// Force load the .env file to ensure variables are available
 dotenv.config();
 
 @Injectable()
@@ -18,7 +17,7 @@ export class EmailService {
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
       port: Number(process.env.SMTP_PORT) || 587,
-      secure: false, // true for 465, false for other ports
+      secure: false, // true for 465, false for 587
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
@@ -30,8 +29,13 @@ export class EmailService {
     try {
       this.logger.log(`Attempting to send email to: ${to}`);
       
+      // 👇 FIX: Format the 'from' address properly for Gmail
+      const fromAddress = process.env.EMAIL_FROM 
+        ? `"${process.env.EMAIL_FROM}" <${process.env.SMTP_USER}>` 
+        : `"The Virtue College" <${process.env.SMTP_USER}>`;
+
       const info = await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM || 'The Virtue College',
+        from: fromAddress,
         to,
         subject,
         html,
@@ -40,7 +44,6 @@ export class EmailService {
       this.logger.log(`✅ Email sent successfully to ${to}. Message ID: ${info.messageId}`);
       return info;
     } catch (error: any) {
-      // This will now print the EXACT reason it failed in your terminal
       this.logger.error(`❌ Failed to send email to ${to}. Reason: ${error.message}`);
       throw new Error(`Failed to send email: ${error.message}`);
     }
