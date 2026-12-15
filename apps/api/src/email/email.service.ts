@@ -1,60 +1,51 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as nodemailer from 'nodemailer';
-import * as dotenv from 'dotenv';
-import * as dns from 'dns'; 
-
-// Force load the .env file
-dotenv.config();
-
-// CRITICAL FIX 1: Force Node.js to use IPv4 first (Fixes ENETUNREACH error on Render)
-dns.setDefaultResultOrder('ipv4first');
 
 @Injectable()
 export class EmailService {
-  private transporter: nodemailer.Transporter;
   private readonly logger = new Logger(EmailService.name);
+  private readonly apiKey = process.env.BREVO_API_KEY;
+  private readonly senderName = process.env.BREVO_SENDER_NAME || 'The Virtue College';
+  private readonly senderEmail = process.env.BREVO_SENDER_EMAIL;
 
   constructor() {
-    this.logger.log('Initializing Email Transporter (IPv4 forced, Port 465)...');
-    this.logger.log(`SMTP Host: ${process.env.SMTP_HOST}`);
-    this.logger.log(`SMTP User: ${process.env.SMTP_USER}`);
-
-    this.transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: Number(process.env.SMTP_PORT) || 465, // 👈 DEFAULT TO 465
-      secure: true, // 👈 MUST BE TRUE FOR PORT 465 (Direct SSL)
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-      // 👇 CRITICAL FIX 2: Add timeouts to prevent hanging forever
-      connectionTimeout: 10000, // 10 seconds
-      greetingTimeout: 10000,
-      socketTimeout: 10000,
-    });
+    if (!this.apiKey || !this.senderEmail) {
+      this.logger.warn('⚠️ BREVO_API_KEY or BREVO_SENDER_EMAIL missing — emails will fail.');
+    } else {
+      this.logger.log(`Email service ready via Brevo (sender: ${this.senderEmail})`);
+    }
   }
 
   async sendEmail(to: string, subject: string, html: string) {
-    try {
-      this.logger.log(`Attempting to send email to: ${to}`);
-      
-      const fromAddress = process.env.EMAIL_FROM 
-        ? `"${process.env.EMAIL_FROM}" <${process.env.SMTP_USER}>` 
-        : `"The Virtue College" <${process.env.SMTP_USER}>`;
-
-      const info = await this.transporter.sendMail({
-        from: fromAddress,
-        to,
-        subject,
-        html,
-      });
-      
-      this.logger.log(`✅ Email sent successfully to ${to}. Message ID: ${info.messageId}`);
-      return info;
-    } catch (error: any) {
-      this.logger.error(`❌ Failed to send email to ${to}. Reason: ${error.message}`);
-      throw new Error(`Failed to send email: ${error.message}`);
+    if (!this.apiKey || !this.senderEmail) {
+      throw new Error('Email not configured: set BREVO_API_KEY and BREVO_SENDER_EMAIL on Render');
     }
+
+    this.logger.log(`Attempting to send email to: ${to}`);
+
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'api-key': this.apiKey,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: this.senderName, email: this.senderEmail },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+      }),
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      this.logger.error(`❌ Brevo rejected email to ${to} (${res.status}): ${text}`);
+      throw new Error(`Failed to send email: ${res.status} ${text}`);
+    }
+
+    const data = await res.json();
+    this.logger.log(`✅ Email sent successfully to ${to}. Message ID: ${data.messageId}`);
+    return data;
   }
 
   async sendParentWelcomeEmail(parentEmail: string, parentName: string, password: string) {
