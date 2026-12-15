@@ -32,13 +32,12 @@ export class AttendanceService {
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    // 3. Determine Session (Morning vs Afternoon)
-    // Cutoff is 12:00 PM (Noon)
+    // 3. Determine Session (Morning vs Afternoon) — cutoff 12:00 PM
     const currentHour = now.getHours();
     const isMorningSession = currentHour < 12;
     const sessionName = isMorningSession ? 'MORNING' : 'AFTERNOON';
-    
-    // Determine status (Late if morning scan is after 8:00 AM)
+
+    // Status: late only if it's a morning scan after 8:00 AM
     const status = (isMorningSession && currentHour >= 8) ? 'LATE' : 'PRESENT';
 
     console.log(`[ATTENDANCE] Student: ${student.firstName} | Session: ${sessionName} | Time: ${now.toLocaleTimeString()}`);
@@ -52,30 +51,34 @@ export class AttendanceService {
       },
     });
 
+    // 👇 Track what THIS scan did, so we know which email to send
+    let isArrivalEmail = false;
+    let isDepartureEmail = false;
+
     // 5. Logic for Creating or Updating the Record
     if (attendance) {
       // RECORD EXISTS FOR TODAY
-      
       if (isMorningSession) {
         // MORNING SCAN
         if (attendance.checkInTime) {
-          return { 
-            success: false, 
-            message: `Morning attendance already marked for ${student.firstName} at ${attendance.checkInTime.toLocaleTimeString()}.` 
+          return {
+            success: false,
+            message: `Morning attendance already marked for ${student.firstName} at ${attendance.checkInTime.toLocaleTimeString()}.`
           };
         }
-        // Update existing record with check-in time (if somehow missing)
+        // Update existing record with check-in time
         attendance = await this.prisma.attendance.update({
           where: { id: attendance.id },
           data: { checkInTime: now, status: status as any },
           include: { student: true, class: true }
         });
+        isArrivalEmail = true; // first scan of the day
       } else {
         // AFTERNOON SCAN
         if (attendance.checkOutTime) {
-          return { 
-            success: false, 
-            message: `Afternoon attendance already marked for ${student.firstName} at ${attendance.checkOutTime.toLocaleTimeString()}.` 
+          return {
+            success: false,
+            message: `Afternoon attendance already marked for ${student.firstName} at ${attendance.checkOutTime.toLocaleTimeString()}.`
           };
         }
         // Update existing record with check-out time
@@ -84,34 +87,30 @@ export class AttendanceService {
           data: { checkOutTime: now },
           include: { student: true, class: true }
         });
+        isDepartureEmail = true; // second scan of the day
       }
     } else {
       // NO RECORD EXISTS FOR TODAY
-      
-      // If it's afternoon and no record exists, we treat this as a "Late Arrival" / Single Session
-      // We create the record with CheckInTime = Now to ensure data integrity.
+      // This scan is treated as the ARRIVAL (first scan of the day), even if it happens in the afternoon.
       attendance = await this.prisma.attendance.create({
         data: {
           tenantId,
           studentId: student.id,
           classId: student.currentClassId,
           date: today,
-          checkInTime: now, 
-          // If it's afternoon, we could optionally set checkOutTime immediately, 
-          // but usually, we want to track they arrived first.
+          checkInTime: now,
           status: status as any,
         },
         include: { student: true, class: true }
       });
+      isArrivalEmail = true;
     }
 
-    // 6. EMAIL NOTIFICATION (WITH AGGRESSIVE LOGGING)
-    // We only send email on the FIRST scan of the day (Morning/Arrival) to avoid spamming parents.
-    // If you want emails for checkout too, let me know.
-    if (isMorningSession && !attendance.checkOutTime) { 
+    // 6. EMAIL NOTIFICATION — fires on ARRIVAL (first scan) or DEPARTURE (second scan)
+    if (isArrivalEmail || isDepartureEmail) {
       try {
         console.log(`[EMAIL] Searching for parents linked to student ID: ${student.id}`);
-        
+
         const studentParents = await this.prisma.studentParent.findMany({
           where: { studentId: student.id },
           include: { parent: true }
@@ -123,24 +122,35 @@ export class AttendanceService {
           console.warn(`[EMAIL] WARNING: No parents linked to this student in the database.`);
         }
 
+        const subject = isArrivalEmail
+          ? `✅ Attendance Alert: ${student.firstName} has arrived at school`
+          : `🏠 Attendance Alert: ${student.firstName} has left school`;
+
+        const body = isArrivalEmail
+          ? `<p>Your child, <strong>${student.firstName} ${student.lastName}</strong>, has safely arrived at The Virtue College.</p>
+             <ul style="list-style: none; padding: 0;">
+               <li><strong>Time:</strong> ${now.toLocaleTimeString()}</li>
+               <li><strong>Status:</strong> ${status}</li>
+             </ul>`
+          : `<p>Your child, <strong>${student.firstName} ${student.lastName}</strong>, has been marked as having left school.</p>
+             <ul style="list-style: none; padding: 0;">
+               <li><strong>Time:</strong> ${now.toLocaleTimeString()}</li>
+             </ul>`;
+
         for (const link of studentParents) {
           console.log(`[EMAIL] Checking parent: ${link.parent.firstName} | Email: ${link.parent.email}`);
 
           if (link.parent.email) {
-            console.log(`[EMAIL] Attempting to send email to ${link.parent.email}...`);
-            
+            console.log(`[EMAIL] Attempting to send ${isArrivalEmail ? 'ARRIVAL' : 'DEPARTURE'} email to ${link.parent.email}...`);
+
             await this.emailService.sendEmail(
               link.parent.email,
-              `✅ Attendance Alert: ${student.firstName} has arrived at school`,
+              subject,
               `
                 <div style="font-family: Arial, sans-serif; color: #333;">
                   <h2 style="color: #2c5282;">Attendance Notification</h2>
                   <p>Dear ${link.parent.firstName || 'Parent'},</p>
-                  <p>Your child, <strong>${student.firstName} ${student.lastName}</strong>, has safely arrived at The Virtue College.</p>
-                  <ul style="list-style: none; padding: 0;">
-                    <li><strong>Time:</strong> ${now.toLocaleTimeString()}</li>
-                    <li><strong>Status:</strong> ${status}</li>
-                  </ul>
+                  ${body}
                   <p>Thank you for trusting us with your child's education.</p>
                 </div>
               `
@@ -154,9 +164,9 @@ export class AttendanceService {
         console.error('[EMAIL] Failed to send parent notification:', emailError);
       }
     }
-    
-    return { 
-      success: true, 
+
+    return {
+      success: true,
       message: `✅ ${sessionName} attendance marked successfully for ${student.firstName} ${student.lastName} (${status})`,
       data: attendance
     };
@@ -221,9 +231,8 @@ export class AttendanceService {
       // Record exists
       if (isMorningSession) {
         if (attendance.checkInTime) {
-           return { message: 'Already checked in for this morning', type: 'ALREADY_DONE', data: attendance };
+          return { message: 'Already checked in for this morning', type: 'ALREADY_DONE', data: attendance };
         }
-        // Update check-in if missing
         attendance = await this.prisma.attendance.update({
           where: { id: attendance.id },
           data: { checkInTime: now, status: status as any, deviceName: deviceName || attendance.deviceName },
@@ -231,11 +240,9 @@ export class AttendanceService {
         });
         return { message: 'Check-in successful', status: attendance.status, type: 'CHECK_IN', data: attendance };
       } else {
-        // Afternoon session
         if (attendance.checkOutTime) {
-           return { message: 'Already checked out for today', type: 'ALREADY_DONE', data: attendance };
+          return { message: 'Already checked out for today', type: 'ALREADY_DONE', data: attendance };
         }
-        // Update check-out
         attendance = await this.prisma.attendance.update({
           where: { id: attendance.id },
           data: { checkOutTime: now, deviceName: deviceName || attendance.deviceName },
