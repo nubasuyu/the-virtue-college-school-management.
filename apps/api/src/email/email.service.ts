@@ -1,8 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import * as dotenv from 'dotenv';
+import * as dns from 'dns'; // 👈 1. IMPORT DNS MODULE
 
+// Force load the .env file to ensure variables are available
 dotenv.config();
+
+// 👇 2. CRITICAL FIX: Force Node.js to use IPv4 first (Fixes ENETUNREACH error on Render)
+dns.setDefaultResultOrder('ipv4first');
 
 @Injectable()
 export class EmailService {
@@ -10,7 +15,7 @@ export class EmailService {
   private readonly logger = new Logger(EmailService.name);
 
   constructor() {
-    this.logger.log('Initializing Email Transporter...');
+    this.logger.log('Initializing Email Transporter (IPv4 forced)...');
     this.logger.log(`SMTP Host: ${process.env.SMTP_HOST}`);
     this.logger.log(`SMTP User: ${process.env.SMTP_USER}`);
 
@@ -29,7 +34,7 @@ export class EmailService {
     try {
       this.logger.log(`Attempting to send email to: ${to}`);
       
-      // 👇 FIX: Format the 'from' address properly for Gmail
+      // Format the 'from' address properly for Gmail
       const fromAddress = process.env.EMAIL_FROM 
         ? `"${process.env.EMAIL_FROM}" <${process.env.SMTP_USER}>` 
         : `"The Virtue College" <${process.env.SMTP_USER}>`;
