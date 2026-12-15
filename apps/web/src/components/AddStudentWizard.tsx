@@ -6,18 +6,27 @@ interface AddStudentWizardProps {
   isOpen: boolean;
   onClose: () => void;
   onStudentSaved: () => void;
-  editStudent?: any | null; // 👈 NEW: Added for editing
+  editStudent?: any | null;
 }
+
+// 👇 ROBUST UNWRAPPER: handles array, {data:[]}, {items:[]}, {classes:[]}
+const extractList = (raw: any): any[] => {
+  if (Array.isArray(raw)) return raw;
+  if (raw && Array.isArray(raw.data)) return raw.data;
+  if (raw && Array.isArray(raw.items)) return raw.items;
+  if (raw && Array.isArray(raw.classes)) return raw.classes;
+  return [];
+};
 
 export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, editStudent }: AddStudentWizardProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [classes, setClasses] = useState<any[]>([]);
+  const [classesLoading, setClassesLoading] = useState(false);
 
   const isEditing = !!editStudent;
 
-  // Form State
   const [formData, setFormData] = useState({
     firstName: '', lastName: '', middleName: '', dateOfBirth: '', gender: 'MALE', nationality: '',
     admissionNo: '', currentClassId: '', enrollmentSession: '2025/2026', enrollmentTerm: 1, previousSchool: '',
@@ -29,11 +38,26 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
+  // 👇 Dedicated fetch function (reusable)
+  const fetchClasses = () => {
+    setClassesLoading(true);
+    api.get('/class')
+      .then(res => {
+        const list = extractList(res.data);
+        console.log('📚 Classes fetched for wizard:', list);
+        setClasses(list);
+      })
+      .catch(err => {
+        console.error('❌ Failed to fetch classes:', err);
+        setClasses([]);
+      })
+      .finally(() => setClassesLoading(false));
+  };
+
   useEffect(() => {
     if (isOpen) {
-      api.get('/class').then(res => setClasses(res.data)).catch(console.error);
-      
-      // 👈 NEW: Pre-fill form if editing
+      fetchClasses(); // 👈 Use the robust fetch
+
       if (isEditing) {
         setFormData({
           firstName: editStudent.firstName || '',
@@ -55,13 +79,10 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
           emergencyContactPhone: editStudent.emergencyContactPhone || '',
           knownAllergies: editStudent.knownAllergies || '',
           chronicConditions: editStudent.chronicConditions || '',
-          // Note: Parent data might not be fully populated in the student object, 
-          // so we leave parent fields blank for editing, or you can fetch them if needed.
           parentFirstName: '', parentLastName: '', parentPhone: '', parentEmail: '', parentRelation: 'Father',
         });
         setPhotoPreview(editStudent.photoUrl || null);
       } else {
-        // Reset for adding new
         setFormData({
           firstName: '', lastName: '', middleName: '', dateOfBirth: '', gender: 'MALE', nationality: '',
           admissionNo: '', currentClassId: '', enrollmentSession: '2025/2026', enrollmentTerm: 1, previousSchool: '',
@@ -72,9 +93,17 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
         setPhotoFile(null);
         setPhotoPreview(null);
       }
-      setCurrentStep(1); // Always start at step 1 when opened
+      setCurrentStep(1);
     }
   }, [isOpen, editStudent, isEditing]);
+
+  // 👇 Safety net: if classes still empty when reaching Step 2, refetch once
+  useEffect(() => {
+    if (isOpen && currentStep === 2 && classes.length === 0 && !classesLoading) {
+      fetchClasses();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep, isOpen]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -98,8 +127,7 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
 
     try {
       let finalPhotoUrl = editStudent?.photoUrl || '';
-      
-      // 1. Upload Photo if a new one is selected
+
       if (photoFile) {
         const uploadFormData = new FormData();
         uploadFormData.append('file', photoFile);
@@ -107,7 +135,6 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
         finalPhotoUrl = uploadRes.data.url || uploadRes.data.filePath || uploadRes.data;
       }
 
-      // 2. Prepare Student Payload
       const studentPayload = {
         firstName: formData.firstName,
         lastName: formData.lastName,
@@ -133,14 +160,13 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
 
       console.log("📸 FINAL PHOTO URL BEING SAVED:", finalPhotoUrl);
       console.log("📦 FULL STUDENT PAYLOAD:", studentPayload);
-      // 3. Create or Update Student
+
       if (isEditing) {
         await api.put(`/student/${editStudent.id}`, studentPayload);
       } else {
         const studentRes = await api.post('/student', studentPayload);
-        const newStudentId = studentRes.data.id;
+        const newStudentId = (studentRes.data?.id) || (studentRes.data?.data?.id); // 👈 safe unwrap
 
-        // 4. Create Parent and Link to Student (ONLY when adding new)
         if (formData.parentFirstName && formData.parentPhone) {
           await api.post('/parents', {
             firstName: formData.parentFirstName,
@@ -148,9 +174,9 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
             phone: formData.parentPhone,
             email: formData.parentEmail || undefined,
             relation: formData.parentRelation,
-            studentIds: [newStudentId], 
+            studentIds: [newStudentId],
             createPortalAccount: !!formData.parentEmail,
-            password: 'parent123', 
+            password: 'parent123',
           });
         }
       }
@@ -170,7 +196,7 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-        
+
         {/* Header */}
         <div className="p-6 border-b border-gray-200 bg-brown-800 text-cream-50 flex justify-between items-center">
           <div>
@@ -184,8 +210,8 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
 
         {/* Progress Bar */}
         <div className="w-full bg-gray-200 h-2">
-          <div 
-            className="bg-brown-800 h-2 transition-all duration-300 ease-in-out" 
+          <div
+            className="bg-brown-800 h-2 transition-all duration-300 ease-in-out"
             style={{ width: `${(currentStep / 4) * 100}%` }}
           ></div>
         </div>
@@ -198,13 +224,13 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
             </div>
           )}
 
-          {/* STEP 1: Personal Info */}
+          {/* STEP 1 */}
           {currentStep === 1 && (
             <div className="space-y-6">
               <div className="flex items-center gap-2 text-brown-800 font-bold text-lg mb-4">
                 <User className="w-5 h-5" /> Personal Information
               </div>
-              
+
               <div className="flex flex-col items-center gap-4 mb-8 p-6 bg-cream-50 rounded-xl border-2 border-dashed border-brown-800/30">
                 <div className="w-32 h-32 rounded-full bg-gray-200 border-4 border-brown-800 flex items-center justify-center overflow-hidden shadow-md">
                   {photoPreview ? (
@@ -251,7 +277,7 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
             </div>
           )}
 
-          {/* STEP 2: Academic Info */}
+          {/* STEP 2 */}
           {currentStep === 2 && (
             <div className="space-y-6">
               <div className="flex items-center gap-2 text-brown-800 font-bold text-lg mb-4">
@@ -265,9 +291,20 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Assign Class *</label>
                   <select required name="currentClassId" value={formData.currentClassId} onChange={handleChange} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brown-800 focus:border-transparent">
-                    <option value="">Select a Class</option>
-                    {classes.map((cls: any) => <option key={cls.id} value={cls.id}>{cls.name} - {cls.section}</option>)}
+                    <option value="">
+                      {classesLoading ? 'Loading classes...' : (classes.length === 0 ? 'No classes found' : 'Select a Class')}
+                    </option>
+                    {classes.map((cls: any) => (
+                      <option key={cls.id} value={cls.id}>
+                        {cls.name || cls.className} - {cls.section}
+                      </option>
+                    ))}
                   </select>
+                  {classes.length === 0 && !classesLoading && (
+                    <button type="button" onClick={fetchClasses} className="text-sm text-brown-800 underline mt-1">
+                      ↻ Retry loading classes
+                    </button>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Enrollment Session *</label>
@@ -292,7 +329,7 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
             </div>
           )}
 
-          {/* STEP 3: Parent Info (Skipped if editing, or shown as read-only/optional) */}
+          {/* STEP 3 */}
           {currentStep === 3 && (
             <div className="space-y-6">
               <div className="flex items-center gap-2 text-brown-800 font-bold text-lg mb-4">
@@ -333,7 +370,7 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
             </div>
           )}
 
-          {/* STEP 4: Contact & Medical */}
+          {/* STEP 4 */}
           {currentStep === 4 && (
             <div className="space-y-6">
               <div className="flex items-center gap-2 text-brown-800 font-bold text-lg mb-4">
@@ -374,7 +411,7 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
           )}
         </form>
 
-        {/* Footer / Navigation */}
+        {/* Footer */}
         <div className="p-6 border-t border-gray-200 bg-gray-50 flex justify-between">
           <button
             type="button"
@@ -395,7 +432,6 @@ export default function AddStudentWizard({ isOpen, onClose, onStudentSaved, edit
           ) : (
             <button
               type="submit"
-              onClick={handleSubmit}
               disabled={isSubmitting}
               className="flex items-center gap-2 px-8 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium disabled:opacity-50"
             >
