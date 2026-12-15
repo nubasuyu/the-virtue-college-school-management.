@@ -11,3 +11,32 @@ body {
   -moz-osx-font-smoothing: grayscale;
   background-color: #f3f4f6; 
 }
+
+/* ==========================================
+   PRINT STYLES (Fixes Colors & Layout)
+   ========================================== */
+@media print {
+  /* 1. FORCE COLORS: Tells the browser to print background colors and images exactly as seen */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  /* 2. CLEAN BACKGROUND: Removes the grey background so paper stays white */
+  body {
+    background-color: white !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* 3. HIDE UI ELEMENTS: Add class="no-print" to buttons, sidebars, etc. */
+  .no-print {
+    display: none !important;
+  }
+
+  /* 4. SHOW PRINT ELEMENTS: Add class="print-only" to things you ONLY want on paper */
+  .print-only {
+    display: block !important;
+  }
+}
