@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import * as dotenv from 'dotenv';
-import * as dns from 'dns'; // 👈 1. IMPORT DNS MODULE
+import * as dns from 'dns'; 
 
-// Force load the .env file to ensure variables are available
+// Force load the .env file
 dotenv.config();
 
-// 👇 2. CRITICAL FIX: Force Node.js to use IPv4 first (Fixes ENETUNREACH error on Render)
+// CRITICAL FIX 1: Force Node.js to use IPv4 first (Fixes ENETUNREACH error on Render)
 dns.setDefaultResultOrder('ipv4first');
 
 @Injectable()
@@ -15,18 +15,22 @@ export class EmailService {
   private readonly logger = new Logger(EmailService.name);
 
   constructor() {
-    this.logger.log('Initializing Email Transporter (IPv4 forced)...');
+    this.logger.log('Initializing Email Transporter (IPv4 forced, Port 465)...');
     this.logger.log(`SMTP Host: ${process.env.SMTP_HOST}`);
     this.logger.log(`SMTP User: ${process.env.SMTP_USER}`);
 
     this.transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: false, // true for 465, false for 587
+      port: Number(process.env.SMTP_PORT) || 465, // 👈 DEFAULT TO 465
+      secure: true, // 👈 MUST BE TRUE FOR PORT 465 (Direct SSL)
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
       },
+      // 👇 CRITICAL FIX 2: Add timeouts to prevent hanging forever
+      connectionTimeout: 10000, // 10 seconds
+      greetingTimeout: 10000,
+      socketTimeout: 10000,
     });
   }
 
@@ -34,7 +38,6 @@ export class EmailService {
     try {
       this.logger.log(`Attempting to send email to: ${to}`);
       
-      // Format the 'from' address properly for Gmail
       const fromAddress = process.env.EMAIL_FROM 
         ? `"${process.env.EMAIL_FROM}" <${process.env.SMTP_USER}>` 
         : `"The Virtue College" <${process.env.SMTP_USER}>`;
