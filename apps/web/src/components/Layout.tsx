@@ -65,6 +65,7 @@ const roleNavLinks = {
   PARENT: [
     { name: 'Dashboard', path: '/dashboard' },
     { name: 'My Children', path: '/my-children' },
+    { name: 'Attendance', path: '/parent-attendance' },
     { name: 'Report Card', path: '/report-card' },
     { name: 'Fees', path: '/fees' },
     { name: 'Payments', path: '/payments' },

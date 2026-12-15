@@ -30,6 +30,7 @@ import AcademicSettings from './pages/AcademicSettings';
 import QRScanner from './pages/QRScanner'; // 
 import BulkUploadStudents from './pages/BulkUploadStudents';
 import Parents from './pages/Parents';
+import ParentAttendance from './pages/parentAttendance';
 
 // ==========================================
 // PROTECTED ROUTE COMPONENT
@@ -109,6 +110,7 @@ function App() {
           <Route path="my-children" element={<MyChildren />} />
           <Route path="academic-settings" element={<AcademicSettings />} />
           <Route path="parents" element={<Parents />} />
+          <Route path="/parent-attendance" element={<ParentAttendance />} />
           
           {/* 👇 NEW: QR Scanner Route (Restricted to Admins and Teachers) */}
           <Route path="qr-scanner" element={
