@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Users, Award, Phone, Mail, MapPin, 
-  ChevronRight, Menu, X, GraduationCap, Star, Calendar, Image
+  ChevronRight, Menu, X, GraduationCap, Star, Calendar
 } from 'lucide-react';
 
 // 👇 THIS IS WHERE YOU ADD YOUR CLOUDINARY PICTURE LINKS

@@ -30,7 +30,11 @@ export default function QRScanner() {
     return () => {
       if (scannerRef.current && scanning) {
         scannerRef.current.stop().catch(() => {});
-        scannerRef.current.clear().catch(() => {});
+        try {
+  scannerRef.current?.clear();
+} catch (e) {
+  // ignore
+}
       }
     };
   }, []);

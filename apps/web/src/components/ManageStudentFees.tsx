@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, CheckCircle, DollarSign } from 'lucide-react';
+import { CheckCircle, DollarSign } from 'lucide-react';
 import api from '../lib/axios';
 
 interface ManageStudentFeesProps {

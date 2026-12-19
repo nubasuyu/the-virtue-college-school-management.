@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
 import api from '../lib/axios';
 
 interface AddParentModalProps {
