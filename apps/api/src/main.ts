@@ -7,7 +7,7 @@ async function bootstrap() {
   
   // 👇 BULLETPROOF CORS CONFIGURATION FOR DEPLOYMENT 👇
   app.enableCors({
-    origin: '*', // Allows your Vercel frontend (or Postman) to talk to this backend
+    origin: '*', // Allows your Vercel/Cloudflare frontend to talk to this backend
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
   });
@@ -15,9 +15,11 @@ async function bootstrap() {
   // Keeps your DTO validation working perfectly in production
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
-  // ⚠️ CRITICAL FOR RENDER: Listen on the port Render provides, fallback to 3001 locally
-  const port = process.env.PORT || 3001;
-  await app.listen(port);
+  // ⚠️ CRITICAL FOR DIGITALOCEAN: 
+  // 1. Force port 10000 (matches your DO settings)
+  // 2. Bind to '0.0.0.0' so the container is reachable
+  const port = process.env.PORT || 10000;
+  await app.listen(port, '0.0.0.0');
   console.log(`Application is running on port: ${port}`);
 }
 
