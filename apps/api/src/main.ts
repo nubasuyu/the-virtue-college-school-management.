@@ -4,20 +4,26 @@ import { ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  
-  // 👇 BULLETPROOF CORS CONFIGURATION FOR DEPLOYMENT 👇
+
+  // CORS — already wide open, so your Cloudflare/Vercel frontend can call it
   app.enableCors({
-    origin: '*', // Allows your Vercel/Cloudflare frontend to talk to this backend
+    origin: '*',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
   });
 
-  // Keeps your DTO validation working perfectly in production
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
-  // ⚠️ CRITICAL FOR DIGITALOCEAN: 
-  // 1. Force port 10000 (matches your DO settings)
-  // 2. Bind to '0.0.0.0' so the container is reachable
+  // 👇 HEALTH CHECK: guarantee GET / returns 200 so DigitalOcean stops
+  //    "Waiting for service". Placed before listen, intercepts ONLY the root.
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && req.path === '/') {
+      return res.status(200).send('ok');
+    }
+    next();
+  });
+
+  // 👇 PORT + BIND: must be 10000 and 0.0.0.0 to match DO's network settings
   const port = process.env.PORT || 10000;
   await app.listen(port, '0.0.0.0');
   console.log(`Application is running on port: ${port}`);
