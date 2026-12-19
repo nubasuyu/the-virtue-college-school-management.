@@ -1,1 +1,1 @@
-web: pnpm --filter api start
+web: node apps/api/dist/main.js
