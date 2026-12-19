@@ -1,1 +1,1 @@
-web: node apps/api/dist/src/main.js
+web: sh -c "cd apps/api && npx prisma generate && cd ../.. && node apps/api/dist/src/main.js"
