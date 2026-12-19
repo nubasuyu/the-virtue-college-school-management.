@@ -1,1 +1,1 @@
-web: node apps/api/dist/main.js
+web: sh -c "echo '=== ROOT ===' && ls && echo '=== APPS ===' && ls apps/ && echo '=== API DIST ===' && ls apps/api/dist/ 2>/dev/null || echo 'dist folder missing' && echo '=== RUNNING ===' && node apps/api/dist/main.js"
