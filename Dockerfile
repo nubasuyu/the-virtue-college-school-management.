@@ -10,7 +10,7 @@ WORKDIR /app
 # 4. pnpm globally
 RUN npm install -g pnpm
 
-# 5. Copy the ENTIRE repo first
+# 5. Copy the ENTIRE repo
 COPY . .
 
 # 6. Install all dependencies
@@ -22,6 +22,6 @@ RUN pnpm --filter api exec prisma generate
 # 8. Build the API
 RUN pnpm --filter api build
 
-# 9. Run it
+# 9. Run it — but KEEP THE CONTAINER ALIVE on crash so logs appear
 EXPOSE 10000
-CMD ["node", "apps/api/dist/main.js"]
+CMD ["sh", "-c", "node apps/api/dist/main.js; echo '--- APP EXITED, CODE:' $?; sleep 3600"]
