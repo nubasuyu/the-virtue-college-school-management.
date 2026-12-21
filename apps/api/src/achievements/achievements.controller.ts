@@ -1,10 +1,19 @@
 import { Controller, Get, Post, Body, Param, Delete, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { IsString, IsOptional, IsNotEmpty } from 'class-validator';
 import { AchievementsService } from './achievements.service';
 
 export class CreateAchievementDto {
+  @IsString()
+  @IsNotEmpty()
   title!: string;
+
+  @IsOptional()
+  @IsString()
   description?: string;
+
+  @IsString()
+  @IsNotEmpty()
   imageUrl!: string;
 }
 
