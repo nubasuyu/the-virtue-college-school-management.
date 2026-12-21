@@ -23,6 +23,7 @@ import { AnnouncementModule } from './announcement/announcement.module';
 import { ParentModule } from './parent/parent.module';
 import { UploadModule } from './upload/upload.module';
 import { EmailModule } from './email/email.module';
+import { AchievementsModule } from './achievements/achievements.module';
 
 
 
@@ -30,7 +31,7 @@ import { EmailModule } from './email/email.module';
 
 
 @Module({
-  imports: [PrismaModule, AuthModule, UserModule, StudentModule, ClassModule, TeacherModule, SubjectModule, AttendanceModule, ExamModule, GradeModule, AcademicSessionModule, TermModule, ReportCardModule, PromotionModule, FeesModule, ScheduleModule, AssignmentModule, LibraryModule, AnnouncementModule, ParentModule, UploadModule, EmailModule,], 
+  imports: [PrismaModule, AuthModule, UserModule, StudentModule, ClassModule, TeacherModule, SubjectModule, AttendanceModule, ExamModule, GradeModule, AcademicSessionModule, TermModule, ReportCardModule, PromotionModule, FeesModule, ScheduleModule, AssignmentModule, LibraryModule, AnnouncementModule, ParentModule, UploadModule, EmailModule, AchievementsModule,], 
   controllers: [AppController],
   providers: [AppService],
 })

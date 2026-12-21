@@ -1,18 +1,19 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Users, Award, Phone, Mail, MapPin, 
   ChevronRight, Menu, X, GraduationCap, Star, Calendar
 } from 'lucide-react';
+import api from '../lib/axios';
 
-// 👇 THIS IS WHERE YOU ADD YOUR CLOUDINARY PICTURE LINKS
-const pastEvents = [
+// Fallback events if the API is empty
+const fallbackEvents = [
   {
     id: 1,
     title: "2025/2026 Annual End of The Session Events",
     date: "August 1, 2026",
     description: "2025/2026 Graduating Students Taking A Group Picture.",
-    imageUrl: "https://res.cloudinary.com/n2j2fl2r/image/upload/v1786708344/20252026_GRADUATING_STUDENTS.jpg", // Replace with your Cloudinary URL
+    imageUrl: "https://res.cloudinary.com/n2j2fl2r/image/upload/v1786708344/20252026_GRADUATING_STUDENTS.jpg",
   },
   {
     id: 2,
@@ -25,7 +26,7 @@ const pastEvents = [
     id: 3,
     title: "Celebration of Excellence",
     date: "October 22, 2024",
-    description: "Certificate and Awaed of Excellence presented to a Student.",
+    description: "Certificate and Award of Excellence presented to a Student.",
     imageUrl: "https://res.cloudinary.com/n2j2fl2r/image/upload/v1786708341/CERTIFICATE_OF_EXCELLENCE.jpg", 
   },
   {
@@ -54,6 +55,27 @@ const pastEvents = [
 export default function LandingPage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [hoveredEvent, setHoveredEvent] = useState<number | null>(null);
+  const [achievements, setAchievements] = useState<any[]>([]);
+
+  // Fetch achievements from backend on page load
+  useEffect(() => {
+    api.get('/achievements')
+      .then(res => {
+        if (res.data && res.data.length > 0) {
+          setAchievements(res.data);
+        }
+      })
+      .catch(err => console.error('Failed to load achievements:', err));
+  }, []);
+
+  // Use dynamic achievements if available, otherwise fall back to static events
+  const displayEvents = achievements.length > 0 ? achievements.map(a => ({
+    id: a.id,
+    title: a.title,
+    date: new Date(a.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+    description: a.description || '',
+    imageUrl: a.imageUrl,
+  })) : fallbackEvents;
 
   return (
     <div className="min-h-screen bg-white font-sans text-gray-800">
@@ -73,7 +95,7 @@ export default function LandingPage() {
               <a href="#home" className="hover:text-white transition">Home</a>
               <a href="#about" className="hover:text-white transition">About</a>
               <a href="#programs" className="hover:text-white transition">Programs</a>
-              <a href="#events" className="hover:text-white transition">Events</a> {/* 👈 ADDED */}
+              <a href="#events" className="hover:text-white transition">Achievements</a>
               <a href="#contact" className="hover:text-white transition">Contact</a>
               <Link to="/login" className="bg-[#FFFDD0] text-[#5C4033] px-6 py-2 rounded-full font-bold hover:bg-white transition shadow-md">
                 Portal Login
@@ -92,7 +114,7 @@ export default function LandingPage() {
             <a href="#home" className="block hover:text-white" onClick={() => setIsMenuOpen(false)}>Home</a>
             <a href="#about" className="block hover:text-white" onClick={() => setIsMenuOpen(false)}>About</a>
             <a href="#programs" className="block hover:text-white" onClick={() => setIsMenuOpen(false)}>Programs</a>
-            <a href="#events" className="block hover:text-white" onClick={() => setIsMenuOpen(false)}>Events</a> {/* 👈 ADDED */}
+            <a href="#events" className="block hover:text-white" onClick={() => setIsMenuOpen(false)}>Achievements</a>
             <Link to="/login" className="block bg-[#FFFDD0] text-[#5C4033] px-4 py-2 rounded text-center font-bold" onClick={() => setIsMenuOpen(false)}>Portal Login</Link>
           </div>
         )}
@@ -198,19 +220,23 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ================= NEW: EVENTS & GALLERY SECTION ================= */}
+      {/* ================= DYNAMIC ACHIEVEMENTS SECTION ================= */}
       <section id="events" className="py-20 bg-[#FFFDD0]/30">
         <div className="max-w-7xl mx-auto px-4">
           <div className="text-center mb-16">
             <span className="text-[#5C4033] font-bold tracking-wider uppercase text-sm">Campus Life</span>
-            <h2 className="text-4xl font-bold text-[#5C4033] mt-2">Life at The Virtue College</h2>
+            <h2 className="text-4xl font-bold text-[#5C4033] mt-2">
+              {achievements.length > 0 ? 'Our Achievements' : 'Life at The Virtue College'}
+            </h2>
             <p className="text-gray-600 max-w-2xl mx-auto mt-4 text-lg">
-              Explore memorable moments from our past events, celebrations, and academic milestones.
+              {achievements.length > 0 
+                ? 'Celebrating our proudest moments, milestones, and success stories.' 
+                : 'Explore memorable moments from our past events, celebrations, and academic milestones.'}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {pastEvents.map((event) => (
+            {displayEvents.map((event) => (
               <div
                 key={event.id}
                 className="group bg-white rounded-xl shadow-md overflow-hidden hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1"
@@ -222,7 +248,7 @@ export default function LandingPage() {
                   <img
                     src={event.imageUrl}
                     alt={event.title}
-                    className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-110"
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                   {/* Overlay on Hover */}
                   <div className={`absolute inset-0 bg-[#5C4033]/70 flex items-center justify-center transition-opacity duration-300 ${
@@ -295,7 +321,7 @@ export default function LandingPage() {
             <ul className="space-y-2">
               <li><a href="#about" className="hover:text-white transition">About Us</a></li>
               <li><a href="#programs" className="hover:text-white transition">Admissions</a></li>
-              <li><a href="#events" className="hover:text-white transition">School Events</a></li>
+              <li><a href="#events" className="hover:text-white transition">Achievements</a></li>
               <li><Link to="/login" className="hover:text-white transition">Student Portal</Link></li>
             </ul>
           </div>

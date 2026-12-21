@@ -707,3 +707,12 @@ model AIGradingLog {
   @@index([tenantId])
   @@index([status])
 }
+
+model Achievement {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  imageUrl    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
