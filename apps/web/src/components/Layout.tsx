@@ -1,6 +1,6 @@
 import { Outlet, useLocation, NavLink } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Menu, X } from 'lucide-react'; // 👈 1. Added Menu and X icons
+import { Menu, X, Award } from 'lucide-react'; // 👈 1. Added Menu and X icons
 import api from '../lib/axios';
 
 // Define navigation links for each role
@@ -25,6 +25,7 @@ const roleNavLinks = {
     { name: 'QR Scanner', path: '/qr-scanner' },
     { name: 'Bulk Upload', path: '/bulk-upload-students' },
     { name: 'Parents', path: '/parents' },
+    { label: 'Achievements', path: '/admin/achievements', icon: Award }
   ],
   SCHOOL_ADMIN: [
     { name: 'Dashboard', path: '/dashboard' },
