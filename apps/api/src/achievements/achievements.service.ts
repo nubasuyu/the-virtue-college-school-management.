@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAchievementDto } from './achievements.controller';
 import { v2 as cloudinary } from 'cloudinary';
-import * as streamifier from 'streamifier';
 
 @Injectable()
 export class AchievementsService {
@@ -15,17 +14,15 @@ export class AchievementsService {
   }
 
   async uploadImage(file: Express.Multer.File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        { folder: 'tvc-achievements' },
-        (error, result) => {
-          if (error) return reject(error);
-          if (!result) return reject(new Error('Image upload failed')); // Added this check!
-          resolve(result.secure_url);
-        },
-      );
-      streamifier.createReadStream(file.buffer).pipe(uploadStream);
+    // Convert buffer to base64 data URI (no streamifier needed!)
+    const b64 = Buffer.from(file.buffer).toString('base64');
+    const dataURI = `data:${file.mimetype};base64,${b64}`;
+    
+    const result = await cloudinary.uploader.upload(dataURI, {
+      folder: 'tvc-achievements',
     });
+    
+    return result.secure_url;
   }
 
   create(createAchievementDto: CreateAchievementDto) {
