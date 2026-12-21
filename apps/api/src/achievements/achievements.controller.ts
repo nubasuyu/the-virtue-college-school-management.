@@ -3,9 +3,9 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { AchievementsService } from './achievements.service';
 
 export class CreateAchievementDto {
-  title: string;
+  title!: string;
   description?: string;
-  imageUrl: string;
+  imageUrl!: string;
 }
 
 @Controller('achievements')

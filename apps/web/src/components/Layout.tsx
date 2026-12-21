@@ -1,10 +1,12 @@
 import { Outlet, useLocation, NavLink } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Menu, X, Award } from 'lucide-react'; // 👈 1. Added Menu and X icons
+import { Menu, X, Award } from 'lucide-react';
 import api from '../lib/axios';
 
-// Define navigation links for each role
-const roleNavLinks = {
+// 👇 THIS IS THE FIX: We tell TypeScript that 'icon' is optional for all links
+type NavItem = { name: string; path: string; icon?: any };
+
+const roleNavLinks: Record<string, NavItem[]> = {
   SUPER_ADMIN: [
     { name: 'Dashboard', path: '/dashboard' },
     { name: 'Students', path: '/students' },
@@ -25,7 +27,7 @@ const roleNavLinks = {
     { name: 'QR Scanner', path: '/qr-scanner' },
     { name: 'Bulk Upload', path: '/bulk-upload-students' },
     { name: 'Parents', path: '/parents' },
-    { label: 'Achievements', path: '/admin/achievements', icon: Award }
+    { name: 'Achievements', path: '/admin/achievements', icon: Award }
   ],
   SCHOOL_ADMIN: [
     { name: 'Dashboard', path: '/dashboard' },
@@ -85,8 +87,6 @@ export default function Layout() {
   const location = useLocation();
   const [userRole, setUserRole] = useState('SUPER_ADMIN');
   const [currentUser, setCurrentUser] = useState<any>(null);
-  
-  // 👇 2. Add state to track if the mobile menu is open
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -128,8 +128,6 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-screen bg-cream-100">
-      
-      {/* 👇 3. The Sidebar: Hidden off-screen on mobile, always visible on desktop */}
       <aside 
         className={`
           fixed inset-y-0 left-0 z-40 w-64 bg-brown-800 text-cream-50 flex flex-col shadow-lg transform transition-transform duration-300 ease-in-out
@@ -153,16 +151,16 @@ export default function Layout() {
             <NavLink
               key={link.path}
               to={link.path}
-              // 👇 Close mobile menu when a link is clicked
               onClick={() => setIsMobileMenuOpen(false)}
               className={({ isActive }) =>
-                `w-full text-left px-4 py-3 rounded-lg transition-colors block ${
+                `w-full text-left px-4 py-3 rounded-lg transition-colors flex items-center gap-3 ${
                   isActive
                     ? 'bg-brown-900 text-cream-50 font-semibold shadow-md'
                     : 'text-cream-100 hover:bg-brown-900 hover:text-cream-50'
                 }`
               }
             >
+              {link.icon && <link.icon size={20} />}
               {link.name}
             </NavLink>
           ))}
@@ -178,7 +176,6 @@ export default function Layout() {
         </div>
       </aside>
 
-      {/* 👇 4. Dark Overlay: Closes the menu when you tap outside it on mobile */}
       {isMobileMenuOpen && (
         <div 
           className="fixed inset-0 bg-black/50 z-30 md:hidden"
@@ -186,13 +183,9 @@ export default function Layout() {
         ></div>
       )}
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden w-full">
-        {/* Top Navbar */}
         <header className="relative z-20 bg-white shadow-sm p-4 flex justify-between items-center border-b border-cream-200">
-          
           <div className="flex items-center gap-4">
-            {/* 👇 5. Hamburger Button: ONLY visible on mobile (md:hidden) */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               className="md:hidden p-2 text-brown-800 hover:bg-cream-100 rounded-lg transition-colors"
@@ -227,7 +220,6 @@ export default function Layout() {
           </div>
         </header>
 
-        {/* Page Content */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6 bg-cream-100 w-full">
           <Outlet key={location.pathname} />
         </main>
