@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { CheckCircle, DollarSign } from 'lucide-react';
+import { CheckCircle, DollarSign, Edit2, X } from 'lucide-react';
 import api from '../lib/axios';
 
 interface ManageStudentFeesProps {
@@ -14,6 +14,11 @@ export default function ManageStudentFees({ isOpen, onClose, studentId, studentN
   const [fees, setFees] = useState<any[]>([]);
   const [totalDue, setTotalDue] = useState(0);
   const [loading, setLoading] = useState(true);
+  
+  // State for the "Edit/Apply" modal row
+  const [activeEditId, setActiveEditId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState(0);
+  const [editDiscount, setEditDiscount] = useState(0);
 
   useEffect(() => {
     if (isOpen) fetchFees();
@@ -22,35 +27,28 @@ export default function ManageStudentFees({ isOpen, onClose, studentId, studentN
   const fetchFees = async () => {
     setLoading(true);
     try {
-      // 1. Fetch all Fee Structures you have created globally
       const structuresRes = await api.get('/fees/structure');
       const allStructures = structuresRes.data || [];
 
-      // 2. Fetch the specific breakdown for this student (to see what is currently active)
       const breakdownRes = await api.get(`/fees/student/${studentId}/breakdown`);
       const studentBreakdown = breakdownRes.data.breakdown || [];
 
-      // 3. MERGE them: Show every created fee, but mark the student's specific status
       const mergedFees = allStructures.map((structure: any) => {
-        // Find if this student already has a record for this fee
         const studentRecord = studentBreakdown.find((b: any) => b.feeStructureId === structure.id || b.name === structure.name);
-        
         return {
-          id: structure.id, // Use the Structure ID for the toggle endpoint
+          id: structure.id,
           name: structure.name,
           category: structure.category || 'General',
+          baseAmount: structure.amount,
           finalAmount: studentRecord ? studentRecord.finalAmount : structure.amount,
-          isActive: studentRecord ? studentRecord.isActive : false, // Default to false if not assigned yet
-          isOptional: structure.isOptional || false,
+          isActive: studentRecord ? studentRecord.isActive : false,
+          discount: studentRecord ? studentRecord.discount : 0,
         };
       });
 
       setFees(mergedFees);
-      
-      // Calculate total of only ACTIVE fees
       const total = mergedFees.reduce((sum: number, fee: any) => sum + (fee.isActive ? fee.finalAmount : 0), 0);
       setTotalDue(total);
-
     } catch (err) {
       console.error('Failed to fetch fees', err);
     } finally {
@@ -58,16 +56,39 @@ export default function ManageStudentFees({ isOpen, onClose, studentId, studentN
     }
   };
 
-  const handleToggle = async (feeStructureId: string, isCurrentlyActive: boolean) => {
+  const handleOpenEdit = (fee: any) => {
+    setActiveEditId(fee.id);
+    setEditAmount(fee.baseAmount); // Default to structure amount
+    setEditDiscount(fee.discount || 0);
+  };
+
+  const handleSaveFee = async (feeId: string) => {
     try {
-      // We use the Structure ID here. The backend should handle creating the link if it doesn't exist.
-      await api.post(`/fees/student/${studentId}/fee/${feeStructureId}/toggle`, {
-        isActive: !isCurrentlyActive
+      // Calculate final amount
+      const final = editAmount - editDiscount;
+      
+      await api.post(`/fees/student/${studentId}/fee/${feeId}/toggle`, {
+        isActive: true, // We are applying it
+        amount: editAmount,
+        discount: editDiscount,
+        finalAmount: final
       });
-      fetchFees(); // Refresh to show new status and total
+      
+      setActiveEditId(null);
+      fetchFees();
       onFeesUpdated();
     } catch (err) {
-      alert('Failed to update fee. Ensure the backend supports toggling unassigned fees.');
+      alert('Failed to update fee. (Note: Backend must accept amount/discount in toggle payload)');
+    }
+  };
+
+  const handleWaive = async (feeId: string) => {
+    try {
+      await api.post(`/fees/student/${studentId}/fee/${feeId}/toggle`, { isActive: false });
+      fetchFees();
+      onFeesUpdated();
+    } catch (err) {
+      alert('Failed to waive fee.');
     }
   };
 
@@ -79,72 +100,86 @@ export default function ManageStudentFees({ isOpen, onClose, studentId, studentN
         <div className="p-6 border-b border-gray-200 flex justify-between items-center sticky top-0 bg-white z-10">
           <div>
             <h3 className="text-xl font-bold text-brown-800">Manage Fees: {studentName}</h3>
-            <p className="text-sm text-gray-500">Select (Apply) or Deselect (Waive) any fee from your created Fee Structures.</p>
+            <p className="text-sm text-gray-500">Apply fees, set opening balances (Arrears), and add discounts.</p>
           </div>
           <button onClick={onClose} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
         </div>
 
         <div className="p-6">
           {loading ? (
-            <div className="text-center py-8 text-gray-500 flex flex-col items-center gap-2">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brown-800"></div>
-              Loading fee structures...
-            </div>
+            <div className="text-center py-8 text-gray-500">Loading...</div>
           ) : (
-            <>
-              <div className="space-y-3 mb-6">
-                {fees.length === 0 ? (
-                  <p className="text-gray-500 text-center py-4">No fee structures created yet. Go to Fee Settings to create fees.</p>
-                ) : (
-                  fees.map((fee: any) => {
-                    return (
-                      <div key={fee.id} className={`flex items-center justify-between p-4 rounded-lg border transition-all ${fee.isActive ? 'bg-cream-50 border-brown-800/30 shadow-sm' : 'bg-gray-50 border-gray-200 opacity-80 hover:opacity-100'}`}>
-                        <div className="flex items-center gap-3">
-                          <button 
-                            onClick={() => handleToggle(fee.id, fee.isActive)}
-                            className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${fee.isActive ? 'border-green-600 bg-green-600' : 'border-gray-300 bg-white'}`}
-                          >
-                            {fee.isActive && <CheckCircle className="w-4 h-4 text-white" />}
-                          </button>
-                          <div>
-                            <p className="font-semibold text-gray-800">{fee.name}</p>
-                            <p className="text-xs text-gray-500 uppercase tracking-wide">
-                              {fee.category} {fee.isOptional && <span className="text-blue-600 font-medium">(Optional)</span>}
-                            </p>
-                          </div>
+            <div className="space-y-3 mb-6">
+              {fees.map((fee: any) => (
+                <div key={fee.id} className={`p-4 rounded-lg border transition-all ${fee.isActive ? 'bg-cream-50 border-brown-800/30' : 'bg-gray-50 border-gray-200'}`}>
+                  
+                  {/* Standard View */}
+                  {activeEditId !== fee.id && (
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${fee.isActive ? 'border-green-600 bg-green-600' : 'border-gray-300'}`}>
+                          {fee.isActive && <CheckCircle className="w-4 h-4 text-white" />}
                         </div>
-                        
-                        <div className="text-right">
+                        <div>
+                          <p className="font-semibold text-gray-800">{fee.name}</p>
+                          <p className="text-xs text-gray-500">{fee.category}</p>
+                        </div>
+                      </div>
+                      
+                      <div className="text-right flex items-center gap-4">
+                        <div>
                           <p className={`font-bold text-lg ${fee.isActive ? 'text-brown-800' : 'text-gray-400'}`}>
                             ₦{fee.finalAmount.toLocaleString()}
                           </p>
-                          <button 
-                            onClick={() => handleToggle(fee.id, fee.isActive)}
-                            className={`text-xs font-medium mt-1 px-2 py-1 rounded ${fee.isActive ? 'text-red-600 bg-red-50 hover:bg-red-100' : 'text-green-600 bg-green-50 hover:bg-green-100'}`}
-                          >
-                            {fee.isActive ? 'Waive Fee' : 'Apply Fee'}
-                          </button>
+                          {fee.discount > 0 && <p className="text-xs text-green-600">Discount: ₦{fee.discount}</p>}
+                        </div>
+                        {fee.isActive ? (
+                          <div className="flex gap-2">
+                            <button onClick={() => handleOpenEdit(fee)} className="text-blue-600 hover:bg-blue-50 p-2 rounded"><Edit2 size={16} /></button>
+                            <button onClick={() => handleWaive(fee.id)} className="text-red-600 hover:bg-red-50 p-2 rounded text-xs font-bold">WAIVE</button>
+                          </div>
+                        ) : (
+                          <button onClick={() => handleOpenEdit(fee)} className="bg-brown-800 text-cream-50 px-4 py-2 rounded-lg text-sm font-bold hover:bg-brown-900">APPLY FEE</button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Edit/Apply View (For Arrears & Discounts) */}
+                  {activeEditId === fee.id && (
+                    <div className="bg-white p-4 rounded border border-brown-800 shadow-sm">
+                      <div className="flex justify-between items-center mb-3">
+                        <h4 className="font-bold text-brown-800">Configure: {fee.name}</h4>
+                        <button onClick={() => setActiveEditId(null)}><X size={18} /></button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                          <label className="block text-xs font-bold text-gray-600 mb-1">Base Amount (₦)</label>
+                          <input type="number" value={editAmount} onChange={e => setEditAmount(Number(e.target.value))} className="w-full border p-2 rounded" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-gray-600 mb-1">Discount (₦)</label>
+                          <input type="number" value={editDiscount} onChange={e => setEditDiscount(Number(e.target.value))} className="w-full border p-2 rounded" />
                         </div>
                       </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <div className="border-t pt-4 flex justify-between items-center bg-brown-800 text-cream-50 p-4 rounded-lg shadow-md">
-                <span className="font-bold text-lg flex items-center gap-2">
-                  <DollarSign className="w-5 h-5" /> Total Amount Due:
-                </span>
-                <span className="font-bold text-2xl">₦{totalDue.toLocaleString()}</span>
-              </div>
-            </>
+                      <div className="flex justify-between items-center bg-gray-100 p-3 rounded mb-4">
+                        <span className="font-semibold">Final Amount:</span>
+                        <span className="font-bold text-xl text-brown-800">₦{(editAmount - editDiscount).toLocaleString()}</span>
+                      </div>
+                      <button onClick={() => handleSaveFee(fee.id)} className="w-full bg-green-600 text-white py-2 rounded font-bold hover:bg-green-700">
+                        Save & Apply Fee
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
-        </div>
 
-        <div className="p-6 border-t border-gray-200 bg-gray-50 flex justify-end">
-          <button onClick={onClose} className="px-6 py-2 bg-brown-800 text-cream-50 rounded-lg hover:bg-brown-900 transition font-medium">
-            Done
-          </button>
+          <div className="border-t pt-4 flex justify-between items-center bg-brown-800 text-cream-50 p-4 rounded-lg shadow-md">
+            <span className="font-bold text-lg flex items-center gap-2"><DollarSign className="w-5 h-5" /> Total Due:</span>
+            <span className="font-bold text-2xl">₦{totalDue.toLocaleString()}</span>
+          </div>
         </div>
       </div>
     </div>
