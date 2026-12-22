@@ -45,9 +45,15 @@ export default function BulkUploadStudents() {
       skipEmptyLines: true,
       complete: async (results) => {
         try {
-          const response = await api.post('/student/bulk-upload', {
+         /*  const response = await api.post('/student/bulk-upload', {
             classId,
             students: results.data,
+          }); */
+                    const response = await api.post('/student/bulk-upload', {
+            classId,
+            students: results.data,
+          }, {
+            timeout: 60000 // 👈 ADD THIS LINE (60 seconds)
           });
           setResults(response.data);
         } catch (error) {
