@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/axios';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 
 export default function AcademicSettings() {
   const navigate = useNavigate();
@@ -62,6 +62,33 @@ export default function AcademicSettings() {
     }
   };
 
+  // 👇 NEW: Delete Handlers
+  const handleDeleteSession = async (id: string) => {
+    if (window.confirm('Are you sure? Deleting a session will also delete its terms.')) {
+      try {
+        await api.delete(`/academic-session/${id}`);
+        setMessage('✅ Session deleted successfully!');
+        fetchData();
+        setTimeout(() => setMessage(''), 3000);
+      } catch (error) {
+        setMessage('❌ Failed to delete session. It may have associated data.');
+      }
+    }
+  };
+
+  const handleDeleteTerm = async (id: string) => {
+    if (window.confirm('Are you sure you want to delete this term?')) {
+      try {
+        await api.delete(`/term/${id}`);
+        setMessage('✅ Term deleted successfully!');
+        fetchData();
+        setTimeout(() => setMessage(''), 3000);
+      } catch (error) {
+        setMessage('❌ Failed to delete term.');
+      }
+    }
+  };
+
   const toggleTermActive = async (termId: string, currentStatus: boolean) => {
     try {
       await api.patch(`/term/${termId}/toggle-active`, { isActive: !currentStatus });
@@ -78,7 +105,7 @@ export default function AcademicSettings() {
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
       
-      {/* 👇 NAVIGATION HEADER WITH BACK BUTTON */}
+      {/* NAVIGATION HEADER */}
       <div className="flex items-center justify-between">
         <button 
           onClick={() => navigate('/dashboard')}
@@ -88,7 +115,7 @@ export default function AcademicSettings() {
           Back to Dashboard
         </button>
         <h1 className="text-2xl font-bold text-[#5C4033]">Academic Settings</h1>
-        <div className="w-24"></div> {/* Spacer for alignment */}
+        <div className="w-24"></div> 
       </div>
 
       {message && (
@@ -136,6 +163,7 @@ export default function AcademicSettings() {
                 <th className="px-6 py-3">Start Date</th>
                 <th className="px-6 py-3">End Date</th>
                 <th className="px-6 py-3">Status</th>
+                <th className="px-6 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -151,9 +179,18 @@ export default function AcademicSettings() {
                       <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-bold">Inactive</span>
                     )}
                   </td>
+                  <td className="px-6 py-4 text-right">
+                    <button 
+                      onClick={() => handleDeleteSession(session.id)}
+                      className="text-red-600 hover:text-red-800 p-2 rounded hover:bg-red-50 transition"
+                      title="Delete Session"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </td>
                 </tr>
               ))}
-              {sessions.length === 0 && <tr><td colSpan={4} className="px-6 py-8 text-center text-gray-500">No sessions found.</td></tr>}
+              {sessions.length === 0 && <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">No sessions found.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -179,10 +216,18 @@ export default function AcademicSettings() {
                 {sessions.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
+            
+            {/* 👇 CHANGED: Term Name is now a Dropdown */}
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">Term Name</label>
-              <input required placeholder="e.g., First Term" value={termForm.name} onChange={e => setTermForm({...termForm, name: e.target.value})} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#5C4033] focus:border-transparent" />
+              <select required value={termForm.name} onChange={e => setTermForm({...termForm, name: e.target.value})} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#5C4033] focus:border-transparent">
+                <option value="">Select Term</option>
+                <option value="First Term">First Term</option>
+                <option value="Second Term">Second Term</option>
+                <option value="Third Term">Third Term</option>
+              </select>
             </div>
+
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">Term Number</label>
               <input required type="number" min="1" value={termForm.number} onChange={e => setTermForm({...termForm, number: Number(e.target.value)})} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#5C4033] focus:border-transparent" />
@@ -209,7 +254,8 @@ export default function AcademicSettings() {
                 <th className="px-6 py-3">Session</th>
                 <th className="px-6 py-3">Start Date</th>
                 <th className="px-6 py-3">End Date</th>
-                <th className="px-6 py-3 text-center">Actions</th>
+                <th className="px-6 py-3 text-center">Status</th>
+                <th className="px-6 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -231,9 +277,18 @@ export default function AcademicSettings() {
                       {term.isActive ? 'Deactivate' : 'Set as Active'}
                     </button>
                   </td>
+                  <td className="px-6 py-4 text-right">
+                    <button 
+                      onClick={() => handleDeleteTerm(term.id)}
+                      className="text-red-600 hover:text-red-800 p-2 rounded hover:bg-red-50 transition"
+                      title="Delete Term"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </td>
                 </tr>
               ))}
-              {terms.length === 0 && <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">No terms found.</td></tr>}
+              {terms.length === 0 && <tr><td colSpan={6} className="px-6 py-8 text-center text-gray-500">No terms found.</td></tr>}
             </tbody>
           </table>
         </div>
