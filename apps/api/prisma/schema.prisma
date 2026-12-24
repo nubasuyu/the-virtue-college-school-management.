@@ -442,6 +442,8 @@ model StudentFee {
   id             String   @id @default(uuid())
   studentId      String
   feeStructureId String
+   discount        Float    @default(0)   // 👈 ADD THIS
+  finalAmount     Float?                  // 👈 ADD THIS
   amount         Float?   // If null, uses the default FeeStructure amount
   isWaived       Boolean  @default(false) // Admin can waive a fee for a specific student
   createdAt      DateTime @default(now())

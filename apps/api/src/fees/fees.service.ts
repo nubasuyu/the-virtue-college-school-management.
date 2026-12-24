@@ -81,6 +81,16 @@ export class FeesService implements OnModuleInit {
     return this.prisma.payment.findMany({ where: { tenantId }, include: { student: true, feeStructure: true }, orderBy: { createdAt: 'desc' } });
   }
 
+  // 👇 ADDED: This was missing and causing the controller error
+  async calculateBalance(tenantId: string, studentId: string, termId?: string) {
+    const summary = await this.getStudentFeeSummary(tenantId, studentId);
+    return {
+      totalFees: summary.summary.totalExpected,
+      totalPaid: summary.summary.totalPaid,
+      balance: summary.summary.balance,
+    };
+  }
+
   // ==========================================
   // 👇 UPDATED: PERSONALIZED STUDENT FEES (Supports Arrears & Discounts)
   // ==========================================
@@ -95,8 +105,6 @@ export class FeesService implements OnModuleInit {
       throw new NotFoundException('Student not found');
     }
 
-    // Get all fee structures for the tenant (so frontend can show all options)
-    // Optional: Filter by class if you only want class-specific fees to show by default
     const defaultFees = await this.prisma.feeStructure.findMany({
       where: { tenantId } 
     });
@@ -109,14 +117,13 @@ export class FeesService implements OnModuleInit {
       const customFee = studentFees.find(sf => sf.feeStructureId === defaultFee.id);
       const isWaived = customFee?.isWaived ?? false;
       
-      // Calculate final amount: Custom Amount (if exists) minus Discount
       const baseAmount = customFee?.amount ?? defaultFee.amount;
       const discount = customFee?.discount ?? 0;
       const finalAmount = isWaived ? 0 : (baseAmount - discount);
 
       return {
         id: defaultFee.id,
-        feeStructureId: defaultFee.id, // For frontend matching
+        feeStructureId: defaultFee.id,
         name: defaultFee.name,
         category: defaultFee.category || 'GENERAL',
         isOptional: defaultFee.isOptional,
@@ -132,7 +139,6 @@ export class FeesService implements OnModuleInit {
     return { breakdown, totalDue };
   }
 
-  // 👇 UPDATED: Accepts amount and discount for Arrears/Custom Fees
   async toggleStudentFee(tenantId: string, studentId: string, feeStructureId: string, dto: any) {
     const student = await this.prisma.student.findUnique({ where: { id: studentId, tenantId } });
     if (!student) throw new NotFoundException('Student not found');
@@ -140,7 +146,6 @@ export class FeesService implements OnModuleInit {
     const feeStructure = await this.prisma.feeStructure.findUnique({ where: { id: feeStructureId } });
     if (!feeStructure) throw new NotFoundException('Fee structure not found');
 
-    // Determine values: Use DTO values if provided, otherwise fallback to structure defaults
     const amountToSave = dto.amount ?? feeStructure.amount;
     const discountToSave = dto.discount ?? 0;
     const finalAmount = dto.isActive ? (amountToSave - discountToSave) : 0;
@@ -164,9 +169,6 @@ export class FeesService implements OnModuleInit {
     });
   }
 
-  // ==========================================
-  // 👇 UPDATED: PARENT FEE SUMMARY (Respects Discounts & Arrears)
-  // ==========================================
   async getStudentFeeSummary(tenantId: string, studentId: string) {
     const student = await this.prisma.student.findUnique({
       where: { id: studentId, tenantId },
@@ -176,7 +178,7 @@ export class FeesService implements OnModuleInit {
     if (!student) throw new NotFoundException('Student not found');
 
     const studentFees = await this.prisma.studentFee.findMany({ 
-      where: { studentId, isWaived: false }, // Only count active fees
+      where: { studentId, isWaived: false },
       include: { feeStructure: true } 
     });
     
@@ -186,7 +188,6 @@ export class FeesService implements OnModuleInit {
       include: { feeStructure: true } 
     });
 
-    // Calculate total expected from the StudentFee records (which now hold the custom amounts)
     const totalExpected = studentFees.reduce((sum, sf) => sum + (sf.finalAmount || 0), 0);
     const totalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0);
     const balance = Math.max(0, totalExpected - totalPaid);
