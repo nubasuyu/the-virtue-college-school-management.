@@ -112,21 +112,22 @@ export class FeesController {
     );
   }
 
-  // 👇 NEW: Get personalized fee breakdown for a specific student
+  // 👇 UPDATED: Get personalized fee breakdown for a specific student
   @Get('student/:studentId/breakdown')
   async getStudentFeeBreakdown(@Req() req: any, @Param('studentId') studentId: string) {
     return this.feesService.getStudentFeeBreakdown(req.user.tenantId, studentId);
   }
 
-  // 👇 NEW: Toggle an optional fee (like Hostel/Bus) for a specific student
+  // 👇 UPDATED: Toggle fee with custom Amount & Discount (For Arrears)
   @Post('student/:studentId/fee/:feeStructureId/toggle')
   async toggleStudentFee(
     @Req() req: any, 
     @Param('studentId') studentId: string, 
     @Param('feeStructureId') feeStructureId: string,
-    @Body() body: { isActive: boolean }
+    @Body() body: { isActive: boolean; amount?: number; discount?: number; finalAmount?: number }
   ) {
-    return this.feesService.toggleStudentFee(req.user.tenantId, studentId, feeStructureId, body.isActive);
+    // We pass the entire body to the service now
+    return this.feesService.toggleStudentFee(req.user.tenantId, studentId, feeStructureId, body);
   }
 
   // ==========================================

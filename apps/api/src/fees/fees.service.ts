@@ -61,7 +61,14 @@ export class FeesService implements OnModuleInit {
   async recordPayment(tenantId: string, data: any) {
     const { studentId, feeStructureId, ...rest } = data;
     return this.prisma.payment.create({
-      data: { ...rest, tenantId, amount: parseFloat(data.amount), paymentMethod: data.paymentMethod || 'CASH', student: studentId ? { connect: { id: studentId } } : undefined, feeStructure: feeStructureId ? { connect: { id: feeStructureId } } : undefined },
+      data: { 
+        ...rest, 
+        tenantId, 
+        amount: parseFloat(data.amount), 
+        paymentMethod: data.paymentMethod || 'CASH', 
+        student: studentId ? { connect: { id: studentId } } : undefined, 
+        feeStructure: feeStructureId ? { connect: { id: feeStructureId } } : undefined 
+      },
       include: { student: true, feeStructure: true },
     });
   }
@@ -74,12 +81,8 @@ export class FeesService implements OnModuleInit {
     return this.prisma.payment.findMany({ where: { tenantId }, include: { student: true, feeStructure: true }, orderBy: { createdAt: 'desc' } });
   }
 
-  async calculateBalance(tenantId: string, studentId: string, termId?: string) {
-    return { totalFees: 0, totalPaid: 0, balance: 0 }; 
-  }
-
   // ==========================================
-  // 👇 UPDATED: PERSONALIZED STUDENT FEES (NO LOCKS)
+  // 👇 UPDATED: PERSONALIZED STUDENT FEES (Supports Arrears & Discounts)
   // ==========================================
 
   async getStudentFeeBreakdown(tenantId: string, studentId: string) {
@@ -88,33 +91,40 @@ export class FeesService implements OnModuleInit {
       include: { currentClass: true }
     });
 
-    if (!student || !student.currentClass) {
-      throw new NotFoundException('Student or Class not found');
+    if (!student) {
+      throw new NotFoundException('Student not found');
     }
 
+    // Get all fee structures for the tenant (so frontend can show all options)
+    // Optional: Filter by class if you only want class-specific fees to show by default
     const defaultFees = await this.prisma.feeStructure.findMany({
-      where: { ...(student.currentClassId ? { classId: student.currentClassId } : {}) }
+      where: { tenantId } 
     });
 
     const studentFees = await this.prisma.studentFee.findMany({
       where: { studentId },
-      include: { feeStructure: true }
     });
 
-    // 👇 EVERY FEE IS NOW TOGGLEABLE (Active or Waived)
     const breakdown = defaultFees.map(defaultFee => {
       const customFee = studentFees.find(sf => sf.feeStructureId === defaultFee.id);
       const isWaived = customFee?.isWaived ?? false;
       
+      // Calculate final amount: Custom Amount (if exists) minus Discount
+      const baseAmount = customFee?.amount ?? defaultFee.amount;
+      const discount = customFee?.discount ?? 0;
+      const finalAmount = isWaived ? 0 : (baseAmount - discount);
+
       return {
         id: defaultFee.id,
+        feeStructureId: defaultFee.id, // For frontend matching
         name: defaultFee.name,
         category: defaultFee.category || 'GENERAL',
         isOptional: defaultFee.isOptional,
-        amount: customFee?.amount ?? defaultFee.amount,
+        amount: baseAmount,
+        discount: discount,
         isWaived: isWaived,
-        isActive: !isWaived, // 👈 Unified active state for UI
-        finalAmount: isWaived ? 0 : (customFee?.amount ?? defaultFee.amount)
+        isActive: !isWaived,
+        finalAmount: finalAmount
       };
     });
 
@@ -122,24 +132,40 @@ export class FeesService implements OnModuleInit {
     return { breakdown, totalDue };
   }
 
-  async toggleStudentFee(tenantId: string, studentId: string, feeStructureId: string, isActive: boolean) {
+  // 👇 UPDATED: Accepts amount and discount for Arrears/Custom Fees
+  async toggleStudentFee(tenantId: string, studentId: string, feeStructureId: string, dto: any) {
     const student = await this.prisma.student.findUnique({ where: { id: studentId, tenantId } });
     if (!student) throw new NotFoundException('Student not found');
 
-    // 👇 Upsert allows us to Activate (isWaived: false) OR Waive (isWaived: true) ANY fee
+    const feeStructure = await this.prisma.feeStructure.findUnique({ where: { id: feeStructureId } });
+    if (!feeStructure) throw new NotFoundException('Fee structure not found');
+
+    // Determine values: Use DTO values if provided, otherwise fallback to structure defaults
+    const amountToSave = dto.amount ?? feeStructure.amount;
+    const discountToSave = dto.discount ?? 0;
+    const finalAmount = dto.isActive ? (amountToSave - discountToSave) : 0;
+
     return this.prisma.studentFee.upsert({
       where: { studentId_feeStructureId: { studentId, feeStructureId } },
-      update: { isWaived: !isActive },
+      update: {
+        isWaived: !dto.isActive,
+        amount: amountToSave,
+        discount: discountToSave,
+        finalAmount: finalAmount,
+      },
       create: {
         studentId,
         feeStructureId,
-        isWaived: !isActive
+        isWaived: !dto.isActive,
+        amount: amountToSave,
+        discount: discountToSave,
+        finalAmount: finalAmount,
       }
     });
   }
 
   // ==========================================
-  // 👇 UPDATED: PARENT FEE SUMMARY (Respects Waivers)
+  // 👇 UPDATED: PARENT FEE SUMMARY (Respects Discounts & Arrears)
   // ==========================================
   async getStudentFeeSummary(tenantId: string, studentId: string) {
     const student = await this.prisma.student.findUnique({
@@ -149,30 +175,25 @@ export class FeesService implements OnModuleInit {
 
     if (!student) throw new NotFoundException('Student not found');
 
-    const feeStructures = await this.prisma.feeStructure.findMany({
-      where: { tenantId, ...(student.currentClassId ? { classId: student.currentClassId } : {}) },
-      include: { class: true, term: true }
+    const studentFees = await this.prisma.studentFee.findMany({ 
+      where: { studentId, isWaived: false }, // Only count active fees
+      include: { feeStructure: true } 
+    });
+    
+    const payments = await this.prisma.payment.findMany({ 
+      where: { tenantId, studentId }, 
+      orderBy: { paymentDate: 'desc' }, 
+      include: { feeStructure: true } 
     });
 
-    const studentFees = await this.prisma.studentFee.findMany({ where: { studentId }, include: { feeStructure: true } });
-    const payments = await this.prisma.payment.findMany({ where: { tenantId, studentId }, orderBy: { paymentDate: 'desc' }, include: { feeStructure: true } });
-
-    let totalExpected = 0;
-    feeStructures.forEach(fee => {
-      const customFee = studentFees.find(sf => sf.feeStructureId === fee.id);
-      const isWaived = customFee?.isWaived ?? false;
-      
-      if (!isWaived) {
-        totalExpected += (customFee?.amount ?? fee.amount);
-      }
-    });
-
+    // Calculate total expected from the StudentFee records (which now hold the custom amounts)
+    const totalExpected = studentFees.reduce((sum, sf) => sum + (sf.finalAmount || 0), 0);
     const totalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0);
     const balance = Math.max(0, totalExpected - totalPaid);
 
     return {
       student: { id: student.id, name: `${student.firstName} ${student.lastName}`, admissionNo: student.admissionNo },
-      feeStructures,
+      fees: studentFees,
       payments,
       summary: { totalExpected, totalPaid, balance }
     };
